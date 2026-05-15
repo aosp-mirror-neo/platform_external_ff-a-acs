@@ -1,0 +1,28 @@
+name: "ff-a-acs"
+description:
+    "Arm Firmware Framework for Arm A-profile (FF-A) describes a software "
+    "architecture that applies the Virtualization Extension to isolate software "
+    "images provided by different vendors. It describes the interfaces that "
+    "standardize communication between the various software images, including "
+    "communication between images in the Secure world and Normal world. The "
+    "Architecture Compliance Suite (ACS) contains a set of functional tests, "
+    "demonstrating the invariant behaviors that are specified in the "
+    "architecture specification. It is used to ensure architecture compliance "
+    "of the implementations to Arm FF-A specification."
+
+third_party {
+  identifier {
+    type: "Git"
+    value: "https://github.com/ARM-software/ff-a-acs"
+    version: "51e2c0c71c8d7277fbde617eb4aa84bbec2669f6"
+    closest_version: "v1.2_EAC_12.24"
+    primary_source: true
+  }
+  version: "51e2c0c71c8d7277fbde617eb4aa84bbec2669f6"
+  last_upgrade_date {
+    year: 2024
+    month: 12
+    day: 11
+  }
+  license_type: NOTICE
+}
