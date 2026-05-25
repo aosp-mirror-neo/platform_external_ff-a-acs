@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022-2024, Arm Limited or its affiliates. All rights reserved.
+ * Copyright (c) 2022-2025, Arm Limited or its affiliates. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -20,18 +20,24 @@ uint32_t notification_set_client(uint32_t test_run_data)
     uint64_t notifications_bm_global = FFA_NOTIFICATION(12);
     uint64_t notifications_bm_pcpu = FFA_NOTIFICATION(13);
     uint64_t notifications_bm_invalid = FFA_NOTIFICATION(16);
+
+#if (PLATFORM_PER_VCPU_NOTIFICATION_SUPPORT == 1)
     ffa_endpoint_id_t receiver_vcpuid = 0x2;
+#endif
+
 
     val_memset(&payload, 0, sizeof(ffa_args_t));
     payload.arg1 = sender;
     payload.arg2 = 1;
+#if (PLATFORM_NS_HYPERVISOR_PRESENT == 0)
     val_ffa_notification_bitmap_create(&payload);
     if (payload.fid == FFA_ERROR_32)
     {
-        LOG(ERROR, "Notification bitmap create failed %x", payload.arg2);
+        LOG(ERROR, "Notification bitmap create failed %x\n", payload.arg2);
         status = VAL_ERROR_POINT(1);
         goto exit;
     }
+#endif
 
     val_select_server_fn_direct(test_run_data, 0, 0, 0, 0);
 
@@ -43,7 +49,7 @@ uint32_t notification_set_client(uint32_t test_run_data)
     val_ffa_msg_send_direct_req_64(&payload);
     if (payload.fid == FFA_ERROR_32)
     {
-        LOG(ERROR, "Direct request failed err %d", payload.arg2);
+        LOG(ERROR, "Direct request failed err %d\n", payload.arg2);
         status = VAL_ERROR_POINT(2);
         goto bitmap_destroy;
     }
@@ -56,7 +62,7 @@ uint32_t notification_set_client(uint32_t test_run_data)
     val_ffa_notification_set(&payload);
     if (payload.fid != FFA_ERROR_32 || payload.arg2 != FFA_ERROR_INVALID_PARAMETERS)
     {
-        LOG(ERROR, "Notification_set must return err for invalid id %x", payload.arg2);
+        LOG(ERROR, "Notification_set must return err for invalid id %x\n", payload.arg2);
         status = VAL_ERROR_POINT(3);
         goto bitmap_destroy;
     }
@@ -69,11 +75,13 @@ uint32_t notification_set_client(uint32_t test_run_data)
     val_ffa_notification_set(&payload);
     if (payload.fid != FFA_ERROR_32 || payload.arg2 != FFA_ERROR_INVALID_PARAMETERS)
     {
-        LOG(ERROR, "Notification_set must return err for invalid id %x", payload.arg2);
+        LOG(ERROR, "Notification_set must return err for invalid id %x\n", payload.arg2);
         status = VAL_ERROR_POINT(4);
         goto bitmap_destroy;
     }
 
+
+#if (PLATFORM_PER_VCPU_NOTIFICATION_SUPPORT == 1)
     /* Per-vCPU notification flag = b'0 and Receiver vCPU ID != 0 */
     val_memset(&payload, 0, sizeof(ffa_args_t));
     payload.arg1 = ((uint32_t)sender << 16) | recipient;
@@ -83,7 +91,7 @@ uint32_t notification_set_client(uint32_t test_run_data)
     val_ffa_notification_set(&payload);
     if (payload.fid != FFA_ERROR_32 || payload.arg2 != FFA_ERROR_INVALID_PARAMETERS)
     {
-        LOG(ERROR, "Notification_set must return err for invalid flag %x", payload.arg2);
+        LOG(ERROR, "Notification_set must return err for invalid flag %x\n", payload.arg2);
         status = VAL_ERROR_POINT(5);
         goto bitmap_destroy;
     }
@@ -98,7 +106,7 @@ uint32_t notification_set_client(uint32_t test_run_data)
     val_ffa_notification_set(&payload);
     if (payload.fid != FFA_ERROR_32 || payload.arg2 != FFA_ERROR_INVALID_PARAMETERS)
     {
-        LOG(ERROR, "Notification_set must return err for invalid flag %x", payload.arg2);
+        LOG(ERROR, "Notification_set must return err for invalid flag %x\n", payload.arg2);
         status = VAL_ERROR_POINT(6);
         goto bitmap_destroy;
     }
@@ -114,10 +122,11 @@ uint32_t notification_set_client(uint32_t test_run_data)
     val_ffa_notification_set(&payload);
     if (payload.fid != FFA_ERROR_32 || payload.arg2 != FFA_ERROR_INVALID_PARAMETERS)
     {
-        LOG(ERROR, "Notification_set must return err for invalid flag %x", payload.arg2);
+        LOG(ERROR, "Notification_set must return err for invalid flag %x\n", payload.arg2);
         status = VAL_ERROR_POINT(7);
         goto bitmap_destroy;
     }
+#endif
 
     /* DENIED: Sender not permitted to signal the notification to the receiver */
     val_memset(&payload, 0, sizeof(ffa_args_t));
@@ -127,21 +136,23 @@ uint32_t notification_set_client(uint32_t test_run_data)
     val_ffa_notification_set(&payload);
     if (payload.fid != FFA_ERROR_32 || payload.arg2 != FFA_ERROR_DENIED)
     {
-        LOG(ERROR, "Notification_set must return err for invalid bitmap %x", payload.arg2);
+        LOG(ERROR, "Notification_set must return err for invalid bitmap %x\n", payload.arg2);
         status = VAL_ERROR_POINT(8);
     }
 
 bitmap_destroy:
     val_memset(&payload, 0, sizeof(ffa_args_t));
     payload.arg1 = sender;
+#if (PLATFORM_NS_HYPERVISOR_PRESENT == 0)
     val_ffa_notification_bitmap_destroy(&payload);
     if (payload.fid == FFA_ERROR_32)
     {
-        LOG(ERROR, "Bitmap destroy failed err %x", payload.arg2);
+        LOG(ERROR, "Bitmap destroy failed err %x\n", payload.arg2);
         status = status ? status : VAL_ERROR_POINT(9);
     }
 
 exit:
+#endif
     payload = val_select_server_fn_direct(test_run_data, 0, 0, 0, 0);
 
     return status ? status : (uint32_t)payload.arg3;

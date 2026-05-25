@@ -1,28 +1,20 @@
-name: "ff-a-acs"
-description:
-    "Arm Firmware Framework for Arm A-profile (FF-A) describes a software "
-    "architecture that applies the Virtualization Extension to isolate software "
-    "images provided by different vendors. It describes the interfaces that "
-    "standardize communication between the various software images, including "
-    "communication between images in the Secure world and Normal world. The "
-    "Architecture Compliance Suite (ACS) contains a set of functional tests, "
-    "demonstrating the invariant behaviors that are specified in the "
-    "architecture specification. It is used to ensure architecture compliance "
-    "of the implementations to Arm FF-A specification."
+# This project was upgraded with external_updater.
+# Usage: tools/external_updater/updater.sh update external/ff-a-acs
+# For more info, check https://cs.android.com/android/platform/superproject/main/+/main:tools/external_updater/README.md
 
+name: "ff-a-acs"
+description: "Arm Firmware Framework for Arm A-profile (FF-A) describes a software architecture that applies the Virtualization Extension to isolate software images provided by different vendors. It describes the interfaces that standardize communication between the various software images, including communication between images in the Secure world and Normal world. The Architecture Compliance Suite (ACS) contains a set of functional tests, demonstrating the invariant behaviors that are specified in the architecture specification. It is used to ensure architecture compliance of the implementations to Arm FF-A specification."
 third_party {
+  license_type: NOTICE
+  last_upgrade_date {
+    year: 2026
+    month: 5
+    day: 25
+  }
   identifier {
     type: "Git"
     value: "https://github.com/ARM-software/ff-a-acs"
-    version: "51e2c0c71c8d7277fbde617eb4aa84bbec2669f6"
-    closest_version: "v1.2_EAC_12.24"
+    version: "3ae34bc7a46b0a42eb848428dfdce1de941f2576"
     primary_source: true
   }
-  version: "51e2c0c71c8d7277fbde617eb4aa84bbec2669f6"
-  last_upgrade_date {
-    year: 2024
-    month: 12
-    day: 11
-  }
-  license_type: NOTICE
 }
