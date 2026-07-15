@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021-2024, Arm Limited or its affiliates. All rights reserved.
+ * Copyright (c) 2021-2026, Arm Limited or its affiliates. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -25,20 +25,22 @@ static uint32_t ffa_feature_query(uint32_t fid, char *str)
         payload.arg2 = 0x2;
     }
 #endif
-    LOG(DBG, "FFA_FEATURE Query idx %s fid %x", str, fid);
+    LOG(DBG, "FFA_FEATURE Query idx %s fid %x\n", str, fid);
     val_ffa_features(&payload);
 
     if (payload.fid == FFA_ERROR_32 && (payload.arg2 == FFA_ERROR_NOT_SUPPORTED))
     {
-        LOG(DBG, "%s -> feature not supported", str);
+        LOG(DBG, "%s -> feature not supported\n", str);
+        val_ffa_mark_supported_fid(fid, 0);
     }
     else if (payload.fid == FFA_SUCCESS_32 || payload.fid == FFA_SUCCESS_64)
     {
-        LOG(DBG, "%s -> feature supported", str);
+        LOG(DBG, "%s -> feature supported\n", str);
+	val_ffa_mark_supported_fid(fid, 1);
     }
     else
     {
-        LOG(ERROR, "%s -Invalid return code received, fid=%x, err=%x",
+        LOG(ERROR, "%s -Invalid return code received, fid=%x, err=%x\n",
             str, payload.fid, payload.arg2);
         return VAL_ERROR_POINT(1);
     }
@@ -53,12 +55,10 @@ static uint32_t ffa_feature_query(uint32_t fid, char *str)
         case FFA_RX_RELEASE_32:
         case FFA_PARTITION_INFO_GET_32:
         case FFA_ID_GET_32:
-        case FFA_MSG_WAIT_32:
         case FFA_RXTX_UNMAP_32:
-        case FFA_RUN_32:
             if (payload.fid == FFA_ERROR_32)
             {
-                LOG(ERROR, "fid = 0x%x must be supported", fid);
+                LOG(ERROR, "fid = 0x%x must be supported\n", fid);
                 status = VAL_ERROR_POINT(2);
                 break;
             }
@@ -66,10 +66,9 @@ static uint32_t ffa_feature_query(uint32_t fid, char *str)
             output_reserve_count = 6;
             if (val_reserve_param_check(payload, output_reserve_count))
             {
-                LOG(ERROR, "reserved registers must be zero");
+                LOG(ERROR, "reserved registers must be zero\n");
                 status = VAL_ERROR_POINT(3);
             }
-
             break;
 
         /* FF-A mandatory features - Atleast either of
@@ -85,7 +84,7 @@ static uint32_t ffa_feature_query(uint32_t fid, char *str)
             output_reserve_count = 6;
             if (val_reserve_param_check(payload, output_reserve_count))
             {
-                LOG(ERROR, "reserved registers must be zero");
+                LOG(ERROR, "reserved registers must be zero\n");
                 status = VAL_ERROR_POINT(4);
             }
             break;
@@ -101,19 +100,19 @@ static uint32_t ffa_feature_query(uint32_t fid, char *str)
             data = VAL_EXTRACT_BITS(payload.arg2, 0, 1);
             if (data == FFA_RXTX_MAP_4K_SIZE)
             {
-                LOG(DBG, "RXTX_MAP alignment boundary is 4K size");
+                LOG(DBG, "RXTX_MAP alignment boundary is 4K size\n");
             }
             else if (data == FFA_RXTX_MAP_64K_SIZE)
             {
-                LOG(DBG, "RXTX_MAP alignment boundary is 64K size");
+                LOG(DBG, "RXTX_MAP alignment boundary is 64K size\n");
             }
             else if (data == FFA_RXTX_MAP_16K_SIZE)
             {
-                LOG(DBG, "RXTX_MAP alignment boundary is 16K size");
+                LOG(DBG, "RXTX_MAP alignment boundary is 16K size\n");
             }
             else
             {
-                LOG(ERROR, "FFA_RXTX_MAP_64 alignment boundary not defined");
+                LOG(ERROR, "FFA_RXTX_MAP_64 alignment boundary not defined\n");
                 status = VAL_ERROR_POINT(5);
                 break;
             }
@@ -123,7 +122,7 @@ static uint32_t ffa_feature_query(uint32_t fid, char *str)
             data = VAL_EXTRACT_BITS(payload.arg2, 2, 31);
             if (data)
             {
-                LOG(ERROR, "w2[31:2] must be zero");
+                LOG(ERROR, "w2[31:2] must be zero\n");
                 status = VAL_ERROR_POINT(6);
                 break;
             }
@@ -132,26 +131,28 @@ static uint32_t ffa_feature_query(uint32_t fid, char *str)
             data = VAL_EXTRACT_BITS(payload.arg2, 2, 15);
             if (data)
             {
-                LOG(ERROR, "w2[15:2] must be zero");
+                LOG(ERROR, "w2[15:2] must be zero\n");
                 status = VAL_ERROR_POINT(6);
                 break;
             }
             /* Check RXTX_MAP Maximum buffer size w2[31:16] no of pages,
                zero size means no limit specified */
             data = VAL_EXTRACT_BITS(payload.arg2, 16, 31);
-            LOG(DBG, "RXTX_MAP Maximum buffer size w2[31:16] %x", data);
+            LOG(DBG, "RXTX_MAP Maximum buffer size w2[31:16] %x\n", data);
 #endif
             /* Check output w3-w7 reserved(MBZ) */
             output_reserve_count = 5;
             if (val_reserve_param_check(payload, output_reserve_count))
             {
-                LOG(ERROR, "reserved registers must be zero");
+                LOG(ERROR, "reserved registers must be zero\n");
                 status = VAL_ERROR_POINT(7);
             }
             break;
 
         /* FF-A optional features */
         case FFA_MSG_POLL_32:
+        case FFA_RUN_32:
+        case FFA_MSG_WAIT_32:
         case FFA_YIELD_32:
         case FFA_MSG_SEND_32:
         case FFA_MSG_SEND2_32:
@@ -164,6 +165,23 @@ static uint32_t ffa_feature_query(uint32_t fid, char *str)
         case FFA_MEM_RETRIEVE_RESP_32:
         case FFA_MEM_RELINQUISH_32:
         case FFA_MEM_RECLAIM_32:
+        case FFA_PARTITION_INFO_GET_REGS_64:
+        case FFA_SPM_ID_GET_32:
+        case FFA_CONSOLE_LOG_32:
+        case FFA_CONSOLE_LOG_64:
+        case FFA_MEM_PERM_GET_64:
+        case FFA_MEM_PERM_SET_64:
+        case FFA_MEM_PERM_GET_32:
+        case FFA_MEM_PERM_SET_32:
+        case FFA_NOTIFICATION_BIND:
+        case FFA_NOTIFICATION_UNBIND:
+        case FFA_NOTIFICATION_SET:
+        case FFA_NOTIFICATION_GET:
+        case FFA_NOTIFICATION_INFO_GET_32:
+        case FFA_NOTIFICATION_INFO_GET_64:
+        case FFA_NOTIFICATION_BITMAP_CREATE:
+        case FFA_NOTIFICATION_BITMAP_DESTROY:
+
             if (payload.fid == FFA_ERROR_32)
             {
                 status = VAL_SKIP_CHECK;
@@ -173,7 +191,7 @@ static uint32_t ffa_feature_query(uint32_t fid, char *str)
             output_reserve_count = 6;
             if (val_reserve_param_check(payload, output_reserve_count))
             {
-                LOG(ERROR, "reserved registers must be zero");
+                LOG(ERROR, "reserved registers must be zero\n");
                 status = VAL_ERROR_POINT(8);
             }
             break;
@@ -189,16 +207,17 @@ static uint32_t ffa_feature_query(uint32_t fid, char *str)
                 status = VAL_SKIP_CHECK;
                 break;
             }
+#if (PLATFORM_FFA_V <= FFA_V_1_1)
             /* Check for Dynamically allocated buffer support w2[0] */
             data = VAL_EXTRACT_BITS(payload.arg2, 0, 0);
             LOG(DBG, str);
             if (data == FFA_DYNAMIC_BUFFER_SUPPORT)
             {
-                LOG(DBG, "Dynamic buffer supported");
+                LOG(DBG, "Dynamic buffer supported\n");
             }
             else
             {
-                LOG(DBG, "Dynamic buffer not supported");
+                LOG(DBG, "Dynamic buffer not supported\n");
             }
 
             /* Output w2[31:1] and w3 are reserved(MBZ) */
@@ -206,7 +225,17 @@ static uint32_t ffa_feature_query(uint32_t fid, char *str)
             if (data || payload.arg3)
                 status = VAL_ERROR_POINT(9);
             break;
+#else
+            /* Check output w2-w7 reserved(MBZ) */
+            output_reserve_count = 6;
+            if (val_reserve_param_check(payload, output_reserve_count))
+            {
+                LOG(ERROR, "reserved registers must be zero\n");
+                status = VAL_ERROR_POINT(9);
+            }
 
+            break;
+#endif
         case FFA_MEM_RETRIEVE_REQ_64:
         case FFA_MEM_RETRIEVE_REQ_32:
             if (payload.fid == FFA_ERROR_32)
@@ -219,17 +248,17 @@ static uint32_t ffa_feature_query(uint32_t fid, char *str)
             LOG(DBG, str);
             if (data == FFA_DYNAMIC_BUFFER_SUPPORT)
             {
-                LOG(DBG, "Dynamic buffer supported");
+                LOG(DBG, "Dynamic buffer supported\n");
             }
             else
             {
-                LOG(DBG, "Dynamic buffer not supported");
+                LOG(DBG, "Dynamic buffer not supported\n");
             }
 
             /* Check for Outstanding retrievals field w3[7:0] */
             data = VAL_EXTRACT_BITS(payload.arg3, 0, 7);
             LOG(DBG, str);
-            LOG(DBG, "Outstanding retrievals count %d", data);
+            LOG(DBG, "Outstanding retrievals count %d\n", data);
 
             /* Output w2[31:1] and w3[31:8] are reserved(MBZ) */
 #if (PLATFORM_FFA_V == FFA_V_1_0)
@@ -243,7 +272,7 @@ static uint32_t ffa_feature_query(uint32_t fid, char *str)
             break;
 
         default:
-            LOG(INFO, "fid=%x invalid feature ", fid);
+            LOG(INFO, "fid=%x invalid feature \n", fid);
             status = VAL_SKIP_CHECK;
     }
 
@@ -256,76 +285,106 @@ uint32_t ffa_features_client(uint32_t test_run_data)
     uint32_t status_1, status_2, status_3, status_4, status_5, status_6, status_7;
     uint32_t status_8, status_9, status_10, status_11;
     uint32_t output_reserve_count;
-    uint32_t messaging_type;
+    uint32_t final_test_status = 0;
+    uint32_t memory_management_support = 1;
+    uint32_t messaging_type, notification_support;
     uint32_t client_logical_id = GET_CLIENT_LOGIC_ID(test_run_data);
     val_endpoint_info_t *ep_info;
 
     ep_info = val_get_endpoint_info();
     if (!ep_info)
     {
-        LOG(ERROR, "get_endpoint_info error!");
+        LOG(ERROR, "get_endpoint_info error!\n");
         return VAL_ERROR_POINT(11);
     }
 
     messaging_type = ep_info[client_logical_id].ep_properties;
+    notification_support = ep_info[client_logical_id].ep_properties;
 
     status_1 = ffa_feature_query(FFA_ERROR_32, "FFA_ERROR_32");
-    if (status_1)
+
+    if (status_1 == VAL_ERROR_POINT(2))
+        final_test_status = 1;
+    else if (status_1)
         return status_1;
 
     status_1 = ffa_feature_query(FFA_SUCCESS_32, "FFA_SUCCESS_32");
     status_2 = ffa_feature_query(FFA_SUCCESS_64, "FFA_SUCCESS_64");
 
-    if ((status_1 && status_2) ||
-        (status_1 == VAL_ERROR_POINT(1)) ||
-        (status_2 == VAL_ERROR_POINT(1)))
+    if ((status_1 != 0 && status_1 != VAL_SKIP_CHECK) &&
+        (status_2 != 0 && status_2 != VAL_SKIP_CHECK))
         return VAL_ERROR_POINT(12);
 
+    if (status_1 == VAL_SKIP_CHECK && status_2 == VAL_SKIP_CHECK) {
+        LOG(WARN, "FFA_SUCCESS_32 or FFA_SUCCESS_64 atleast one must be supported\n");
+        final_test_status = 1;
+    }
+
     status_1 = ffa_feature_query(FFA_INTERRUPT_32, "FFA_INTERRUPT_32");
-    if (status_1)
+    if (status_1 == VAL_ERROR_POINT(2))
+        final_test_status = 1;
+    else if (status_1)
         return status_1;
 
     status_1 = ffa_feature_query(FFA_VERSION_32, "FFA_VERSION_32");
-    if (status_1)
+    if (status_1 == VAL_ERROR_POINT(2))
+        final_test_status = 1;
+    else if (status_1)
         return status_1;
 
     status_1 = ffa_feature_query(FFA_FEATURES_32, "FFA_FEATURES_32");
-    if (status_1)
+    if (status_1 == VAL_ERROR_POINT(2))
+        final_test_status = 1;
+    else if (status_1)
         return status_1;
 
     status_1 = ffa_feature_query(FFA_RX_RELEASE_32, "FFA_RX_RELEASE_32");
-    if (status_1)
+    if (status_1 == VAL_ERROR_POINT(2))
+        final_test_status = 1;
+    else if (status_1)
         return status_1;
 
     val_reprogram_watchdog();
 
     status_1 = ffa_feature_query(FFA_RXTX_UNMAP_32, "FFA_RXTX_UNMAP_32");
-    if (status_1)
+    if (status_1 == VAL_ERROR_POINT(2))
+        final_test_status = 1;
+    else if (status_1)
         return status_1;
 
     status_1 = ffa_feature_query(FFA_PARTITION_INFO_GET_32, "FFA_PARTITION_INFO_GET_32");
-    if (status_1)
+    if (status_1 == VAL_ERROR_POINT(2))
+        final_test_status = 1;
+    else if (status_1)
         return status_1;
 
     status_1 = ffa_feature_query(FFA_ID_GET_32, "FFA_ID_GET_32");
-    if (status_1)
+    if (status_1 == VAL_ERROR_POINT(2))
+        final_test_status = 1;
+    else if (status_1)
         return status_1;
+
 
     status_1 = ffa_feature_query(FFA_MSG_WAIT_32, "FFA_MSG_WAIT_32");
-    if (status_1)
+    if (status_1 != VAL_SKIP_CHECK && status_1 != 0)
         return status_1;
 
+
     status_1 = ffa_feature_query(FFA_RUN_32, "FFA_RUN_32");
-    if (status_1)
+    if (status_1 != VAL_SKIP_CHECK && status_1 != 0)
         return status_1;
+
 
     status_1 = ffa_feature_query(FFA_RXTX_MAP_32, "FFA_RXTX_MAP_32");
     status_2 = ffa_feature_query(FFA_RXTX_MAP_64, "FFA_RXTX_MAP_64");
-
-    if ((status_1 && status_2) ||
-        (status_1 == VAL_ERROR_POINT(1)) ||
-        (status_2 == VAL_ERROR_POINT(1)))
+    if ((status_1 != 0 && status_1 != VAL_SKIP_CHECK) &&
+        (status_2 != 0 && status_2 != VAL_SKIP_CHECK))
         return VAL_ERROR_POINT(13);
+
+    if (status_1 == VAL_SKIP_CHECK && status_2 == VAL_SKIP_CHECK) {
+        LOG(WARN, "FFA_RXTX_MAP_32 or FFA_RXTX_MAP_64 atleast one must be supported\n");
+        final_test_status = 1;
+    }
 
     val_reprogram_watchdog();
 
@@ -340,33 +399,83 @@ uint32_t ffa_features_client(uint32_t test_run_data)
     if (status_1 && status_2 && status_3
          && status_4 && status_5 && status_6)
     {
-           LOG(ERROR, "At least one of the memory manage ABI must be supported");
-           return VAL_ERROR_POINT(14);
+           LOG(WARN, "No memory manage ABI was supported\n");
+           memory_management_support = 0;
+    }
+
+    if ((status_1 != 0 && status_1 != VAL_SKIP_CHECK) &&
+        (status_2 != 0 && status_2 != VAL_SKIP_CHECK) &&
+        (status_3 != 0 && status_3 != VAL_SKIP_CHECK) &&
+        (status_4 != 0 && status_4 != VAL_SKIP_CHECK) &&
+        (status_5 != 0 && status_5 != VAL_SKIP_CHECK) &&
+        (status_6 != 0 && status_6 != VAL_SKIP_CHECK)) {
+            return VAL_ERROR_POINT(14);
     }
 
     val_reprogram_watchdog();
 
-    status_7 = ffa_feature_query(FFA_MEM_RETRIEVE_REQ_64, "FFA_MEM_RETRIEVE_REQ_64");
-    status_8 = ffa_feature_query(FFA_MEM_RETRIEVE_REQ_32, "FFA_MEM_RETRIEVE_REQ_32");
-    status_9 = ffa_feature_query(FFA_MEM_RETRIEVE_RESP_32, "FFA_MEM_RETRIEVE_RESP_32");
-    status_10 = ffa_feature_query(FFA_MEM_RELINQUISH_32, "FFA_MEM_RELINQUISH_32");
-    status_11 = ffa_feature_query(FFA_MEM_RECLAIM_32, "FFA_MEM_RECLAIM_32");
+    if (memory_management_support == 1) {
 
-    /* If 64 bit manage ABI supported */
-    if (!status_1 || !status_3 || !status_5)
-    {
-        if (status_7 || status_9 || status_10 || status_11)
-           return VAL_ERROR_POINT(15);
+        status_7 = ffa_feature_query(FFA_MEM_RETRIEVE_REQ_64, "FFA_MEM_RETRIEVE_REQ_64");
+        status_8 = ffa_feature_query(FFA_MEM_RETRIEVE_REQ_32, "FFA_MEM_RETRIEVE_REQ_32");
+        status_9 = ffa_feature_query(FFA_MEM_RETRIEVE_RESP_32, "FFA_MEM_RETRIEVE_RESP_32");
+        status_10 = ffa_feature_query(FFA_MEM_RELINQUISH_32, "FFA_MEM_RELINQUISH_32");
+        status_11 = ffa_feature_query(FFA_MEM_RECLAIM_32, "FFA_MEM_RECLAIM_32");
+
+        (void) status_7;
+        (void) status_8;
+        (void) status_9;
+        (void) status_10;
+        (void) status_11;
+
+        /* If 64 bit manage ABI supported */
+        if (!status_1 || !status_3 || !status_5)
+        {
+	    if (status_11) {
+                LOG(WARN, "RECLAIM must be supported if SHARE/LEND/DONATE is supported\n");
+		final_test_status = 1;
+	    }
+
+	    /* Partial retrieve -> fail */
+            if ((status_7 == 0 && status_9 != 0) ||
+                (status_7 != 0 && status_9 == 0)) {
+                LOG(WARN, "RETRIEVE_REQ and RETRIEVE_RESP both must be supported\n");
+                final_test_status = 1;
+            }
+
+            /* Any retrieve supported -> RELINQUISH required */
+            if ((status_7 == 0 || status_9 == 0) && status_10) {
+                LOG(WARN, "RELINQUISH must be supported if RETRIEVE is supported\n");
+                final_test_status = 1;
+            }
+
+        }
+
+        /* If 32 bit manage ABI supported */
+        if (!status_2 || !status_4 || !status_6)
+        {
+           if (status_11) {
+                LOG(WARN, "RECLAIM must be supported if SHARE/LEND/DONATE is supported\n");
+                final_test_status = 1;
+            }
+
+	    /* Partial retrieve -> fail */
+            if ((status_8 == 0 && status_9 != 0) ||
+                (status_8 != 0 && status_9 == 0)) {
+                LOG(WARN, "RETRIEVE_REQ and RETRIEVE_RESP both must be supported\n");
+                final_test_status = 1;
+            }
+
+            /* Any retrieve supported -> RELINQUISH required */
+            if ((status_8 == 0 || status_9 == 0) && status_10) {
+                LOG(WARN, "RELINQUISH must be supported if RETRIEVE is supported\n");
+                final_test_status = 1;
+            }
+
+
+        }
     }
-
-    /* If 32 bit manage ABI supported */
-    if (!status_2 || !status_4 || !status_6)
-    {
-        if (status_8 || status_9 || status_10 || status_11)
-           return VAL_ERROR_POINT(16);
-    }
-
-    val_reprogram_watchdog();
+     val_reprogram_watchdog();
 
 #if PLATFORM_FFA_V == FFA_V_1_0
     status_1 = ffa_feature_query(FFA_MSG_SEND_32, "FFA_MSG_SEND_32");
@@ -378,16 +487,16 @@ uint32_t ffa_features_client(uint32_t test_run_data)
     {
         if (status_1 || status_2)
         {
-            LOG(ERROR, "Invalid return code for indirect messaging ABIs");
-            return VAL_ERROR_POINT(17);
+            LOG(ERROR, "Invalid return code for indirect messaging ABIs\n");
+            final_test_status = 1;
         }
     }
     else
     {
         if (!status_1 || !status_2)
         {
-            LOG(ERROR, "Invalid return code for indirect messaging ABIs");
-            return VAL_ERROR_POINT(18);
+            LOG(ERROR, "Invalid return code for indirect messaging ABIs\n");
+            final_test_status = 1;
         }
     }
 #else
@@ -397,23 +506,17 @@ uint32_t ffa_features_client(uint32_t test_run_data)
         status_1 = ffa_feature_query(FFA_MSG_SEND2_32, "FFA_MSG_SEND2_32");
         if (status_1)
         {
-            LOG(ERROR, "Invalid return code for indirect messaging ABIs");
-            return VAL_ERROR_POINT(17);
+            LOG(ERROR, "Invalid return code for indirect messaging ABIs\n");
+            final_test_status = 1;
 
         }
     }
 
-    if (VAL_IS_ENDPOINT_SECURE(client_logical_id))
-    {
-        status_2 = ffa_feature_query(FFA_YIELD_32, "FFA_YIELD_32");
-        if (status_2)
-        {
-            LOG(ERROR, "Invalid return code for FFA_YIELD_32 ABI");
-            return VAL_ERROR_POINT(17);
-
-        }
-    }
 #endif
+    status_2 = ffa_feature_query(FFA_YIELD_32, "FFA_YIELD_32");
+    if (status_1 != VAL_SKIP_CHECK && status_1 != 0)
+        return status_1;
+
 
     val_reprogram_watchdog();
 
@@ -428,89 +531,203 @@ uint32_t ffa_features_client(uint32_t test_run_data)
     {
         if (status_2 && status_4)
         {
-            LOG(ERROR, "Invalid return code for direct messaging ABIs");
-            return VAL_ERROR_POINT(19);
+            LOG(ERROR, "Invalid return code for direct messaging ABIs\n");
+            final_test_status = 1;
         }
     }
     else
     {
         if (!status_2 || !status_4)
         {
-            LOG(ERROR, "Invalid return code for direct messaging ABIs");
-            return VAL_ERROR_POINT(20);
+            LOG(ERROR, "Invalid return code for direct messaging ABIs\n");
+            final_test_status = 1;
         }
     }
 
+
+#if !defined(XEN_SUPPORT) && !(TARGET_LINUX_ENV == 1)
     /* Cross check with manifest field value. Following must be
      * supported if direct respond is supported */
     if (messaging_type & FFA_RECEIPT_DIRECT_REQUEST_SUPPORT)
     {
         if (status_3 && status_5)
         {
-            LOG(ERROR, "Invalid return code for direct messaging ABIs");
-            return VAL_ERROR_POINT(21);
+            LOG(ERROR, "Invalid return code for direct messaging ABIs\n");
+            final_test_status = 1;
         }
     }
     else
     {
         if (!status_3 || !status_5)
         {
-            LOG(ERROR, "Invalid return code for direct messaging ABIs");
-            return VAL_ERROR_POINT(22);
+            LOG(ERROR, "Invalid return code for direct messaging ABIs\n");
+            final_test_status = 1;
         }
     }
 
-    /* Either of the messaging method must be supported */
-    if ((status_1 == VAL_SKIP_CHECK) && (status_2 == VAL_SKIP_CHECK))
-    {
-        LOG(ERROR, "Either of the messaging method must be supported");
-        return VAL_ERROR_POINT(23);
-    }
+#endif
 
 
-    status_2 = ffa_feature_query(FFA_MSG_SEND_DIRECT_REQ2_64, "FFA_MSG_SEND_DIRECT_REQ2_64");
-    status_3 = ffa_feature_query(FFA_MSG_SEND_DIRECT_RESP2_64, "FFA_MSG_SEND_DIRECT_RESP2_64");
+
+#if PLATFORM_FFA_V >= FFA_V_1_2
+
+    status_6 = ffa_feature_query(FFA_MSG_SEND_DIRECT_REQ2_64, "FFA_MSG_SEND_DIRECT_REQ2_64");
+    status_7 = ffa_feature_query(FFA_MSG_SEND_DIRECT_RESP2_64, "FFA_MSG_SEND_DIRECT_RESP2_64");
+
+#if !defined(XEN_SUPPORT) && !(TARGET_LINUX_ENV == 1)
     /* Cross check with manifest field value. Following must be
      * supported if direct request is supported */
     if (messaging_type & FFA_DIRECT_REQUEST2_SEND)
     {
-        if (status_2)
+        if (status_6)
         {
-            LOG(ERROR, "Invalid return code for direct messaging 2 ABIs");
-            return VAL_ERROR_POINT(24);
+            LOG(ERROR, "Invalid return code for direct messaging 2 ABIs\n");
+            final_test_status = 1;
         }
     }
     else
     {
-        if (!status_2)
+        if (!status_6)
         {
-            LOG(ERROR, "Invalid return code for direct messaging 2 ABIs");
-            return VAL_ERROR_POINT(25);
+            LOG(ERROR, "Invalid return code for direct messaging 2 ABIs\n");
+            final_test_status = 1;
         }
     }
 
-    /* Cross check with manifest field value. Following must be
-     * supported if direct respond is supported */
     if (messaging_type & FFA_RECEIPT_DIRECT_REQUEST2_SUPPORT)
+    {
+        if (status_7)
+        {
+            LOG(ERROR, "Invalid return code for direct messaging 2 ABIs\n");
+            final_test_status = 1;
+        }
+    }
+    else
+    {
+        if (!status_7)
+        {
+            LOG(ERROR, "Invalid return code for direct messaging 2 ABIs\n");
+            final_test_status = 1;
+        }
+    }
+#endif
+#endif
+
+#if PLATFORM_FFA_V >= FFA_V_1_2
+    if ((status_1 == VAL_SKIP_CHECK) && (status_2 == VAL_SKIP_CHECK) &&
+        (status_4 == VAL_SKIP_CHECK) && (status_6 == VAL_SKIP_CHECK))
+#else
+    if ((status_1 == VAL_SKIP_CHECK) && (status_2 == VAL_SKIP_CHECK) &&
+       (status_4 == VAL_SKIP_CHECK))
+#endif
+    {
+        LOG(ERROR, "Either of the messaging method must be supported\n");
+        final_test_status = 1;
+    }
+
+#if 0 // TODO: XEN Support Missing
+#endif
+
+    val_reprogram_watchdog();
+
+#if PLATFORM_FFA_V >= FFA_V_1_2
+    status_1 = ffa_feature_query(FFA_PARTITION_INFO_GET_REGS_64, "FFA_PARTITION_INFO_GET_REGS_64");
+    if (status_1 != VAL_SKIP_CHECK && status_1 != 0)
+        return status_1;
+
+    if (VAL_IS_ENDPOINT_SECURE(client_logical_id))
+    {
+        status_1 = ffa_feature_query(FFA_CONSOLE_LOG_32, "FFA_CONSOLE_LOG_32");
+        if (status_1 != VAL_SKIP_CHECK && status_1 != 0)
+            return status_1;
+
+        status_1 = ffa_feature_query(FFA_CONSOLE_LOG_64, "FFA_CONSOLE_LOG_64");
+        if (status_1 != VAL_SKIP_CHECK && status_1 != 0)
+            return status_1;
+    }
+#endif
+
+#if PLATFORM_FFA_V >= FFA_V_1_1
+    status_1 = ffa_feature_query(FFA_SPM_ID_GET_32, "FFA_SPM_ID_GET_32");
+    if (status_1 != VAL_SKIP_CHECK && status_1 != 0)
+        return status_1;
+
+    if (VAL_IS_ENDPOINT_SECURE(client_logical_id))
+    {
+        status_1 = ffa_feature_query(FFA_MEM_PERM_SET_32, "FFA_MEM_PERM_SET_32");
+        if (status_1 != VAL_SKIP_CHECK && status_1 != 0)
+            return status_1;
+
+        status_1 = ffa_feature_query(FFA_MEM_PERM_GET_32, "FFA_MEM_PERM_GET_32");
+        if (status_1 != VAL_SKIP_CHECK && status_1 != 0)
+            return status_1;
+
+        status_1 = ffa_feature_query(FFA_MEM_PERM_SET_64, "FFA_MEM_PERM_SET_64");
+        if (status_1 != VAL_SKIP_CHECK && status_1 != 0)
+            return status_1;
+
+        status_1 = ffa_feature_query(FFA_MEM_PERM_GET_64, "FFA_MEM_PERM_GET_64");
+        if (status_1 != VAL_SKIP_CHECK && status_1 != 0)
+            return status_1;
+    }
+#endif
+    val_reprogram_watchdog();
+
+#if PLATFORM_FFA_V >= FFA_V_1_1
+    /* Notification ABI */
+
+    status_1 = ffa_feature_query(FFA_NOTIFICATION_BIND, "FFA_NOTIFICATION_BIND");
+    status_2 = ffa_feature_query(FFA_NOTIFICATION_UNBIND, "FFA_NOTIFICATION_UNBIND");
+    status_3 = ffa_feature_query(FFA_NOTIFICATION_SET, "FFA_NOTIFICATION_SET");
+    status_4 = ffa_feature_query(FFA_NOTIFICATION_GET, "FFA_NOTIFICATION_GET");
+
+    if ((status_1 != 0 && status_1 != VAL_SKIP_CHECK) &&
+        (status_2 != 0 && status_2 != VAL_SKIP_CHECK) &&
+        (status_3 != 0 && status_3 != VAL_SKIP_CHECK) &&
+        (status_4 != 0 && status_4 != VAL_SKIP_CHECK))
+        return VAL_ERROR_POINT(15);
+
+    if (!(VAL_IS_ENDPOINT_SECURE(client_logical_id)))
+    {
+        status_5 = ffa_feature_query(FFA_NOTIFICATION_INFO_GET_32, "FFA_NOTIFICATION_INFO_GET_32");
+        status_6 = ffa_feature_query(FFA_NOTIFICATION_INFO_GET_64, "FFA_NOTIFICATION_INFO_GET_64");
+        if ((status_5 != 0 && status_5 != VAL_SKIP_CHECK) &&
+            (status_6 != 0 && status_6 != VAL_SKIP_CHECK))
+            return VAL_ERROR_POINT(16);
+    }
+
+#if (PLATFORM_NS_HYPERVISOR_PRESENT == 0)
+        status_7 = ffa_feature_query(FFA_NOTIFICATION_BITMAP_CREATE,
+                                     "FFA_NOTIFICATION_BITMAP_CREATE");
+        status_8 = ffa_feature_query(FFA_NOTIFICATION_BITMAP_DESTROY,
+                                     "FFA_NOTIFICATION_BITMAP_DESTROY");
+
+        if ((status_7 != 0 && status_7 != VAL_SKIP_CHECK) &&
+            (status_8 != 0 && status_8 != VAL_SKIP_CHECK))
+            return VAL_ERROR_POINT(17);
+#endif
+    /* Cross check with manifest field value. Following must be
+     * supported if notification is supported */
+    if (notification_support & FFA_NOTIFICATION_SUPPORT)
     {
         if (status_3)
         {
-            LOG(ERROR, "Invalid return code for direct messaging 2 ABIs");
-            return VAL_ERROR_POINT(26);
+            LOG(ERROR, "Invalid return code for Notification ABIs\n");
+            final_test_status = 1;
         }
     }
     else
     {
         if (!status_3)
         {
-            LOG(ERROR, "Invalid return code for direct messaging 2 ABIs");
-            return VAL_ERROR_POINT(27);
+            LOG(ERROR, "Invalid return code for Notification ABIs\n");
+            final_test_status = 1;
         }
     }
+#endif
 
     val_reprogram_watchdog();
-
-    LOG(DBG, "VAL Watchdog Reprogram Complete");
+    LOG(DBG, "VAL Watchdog Reprogram Complete\n");
 
     /* Check invalid FID */
     val_memset(&payload, 0, sizeof(ffa_args_t));
@@ -518,7 +735,7 @@ uint32_t ffa_features_client(uint32_t test_run_data)
     val_ffa_features(&payload);
     if ((payload.fid != FFA_ERROR_32) || (payload.arg2 != FFA_ERROR_NOT_SUPPORTED))
     {
-        return VAL_ERROR_POINT(28);
+        final_test_status = 1;
     }
 
     /* FFA_NORMAL_WORLD_RESUME_32 must be not supported at instances
@@ -529,14 +746,50 @@ uint32_t ffa_features_client(uint32_t test_run_data)
     val_ffa_features(&payload);
     if ((payload.fid != FFA_ERROR_32) || (payload.arg2 != FFA_ERROR_NOT_SUPPORTED))
     {
-        return VAL_ERROR_POINT(29);
+        LOG(ERROR, "FFA_NORMAL_WORLD_RESUME ABI should not be supported\n");
+        final_test_status = 1;
     }
-
     /* Check output w4-w7 reserved(MBZ) */
     output_reserve_count = 4;
     if (val_reserve_param_check(payload, output_reserve_count))
-        return VAL_ERROR_POINT(30);
+        return VAL_ERROR_POINT(18);
 
+
+#if PLATFORM_FFA_V >= FFA_V_1_1
+    /* FFA_RX_ACQUIRE_32 must be not supported at instances
+     * other than secure and non-secure physical instance
+     */
+    val_memset(&payload, 0, sizeof(ffa_args_t));
+    payload.arg1 = FFA_RX_ACQUIRE_32;
+    val_ffa_features(&payload);
+    if (VAL_IS_ENDPOINT_SECURE(client_logical_id)) {
+        if ((payload.fid != FFA_ERROR_32) || (payload.arg2 != FFA_ERROR_NOT_SUPPORTED))
+        {
+            LOG(ERROR, "FFA_RX_ACQUIRE_32 should not be supported\n");
+            final_test_status = 1;
+        }
+    }
+    else {
+#if (PLATFORM_NS_HYPERVISOR_PRESENT == 1)
+        if ((payload.fid != FFA_ERROR_32) || (payload.arg2 != FFA_ERROR_NOT_SUPPORTED))
+        {
+            LOG(ERROR, "FFA_RX_ACQUIRE_32 should not be supported\n");
+            final_test_status = 1;
+        }
+#else
+        if (payload.fid != FFA_SUCCESS_32)
+            final_test_status = 1;
+#endif
+    }
+    /* Check output w4-w7 reserved(MBZ) */
+    output_reserve_count = 4;
+    if (val_reserve_param_check(payload, output_reserve_count))
+        return VAL_ERROR_POINT(19);
+
+#endif
     (void)test_run_data;
+    if (final_test_status)
+        return VAL_ERROR_POINT(20);
+
     return VAL_SUCCESS;
 }

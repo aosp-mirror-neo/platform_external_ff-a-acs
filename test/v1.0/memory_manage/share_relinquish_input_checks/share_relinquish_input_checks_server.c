@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021-2024, Arm Limited or its affiliates. All rights reserved.
+ * Copyright (c) 2021-2026, Arm Limited or its affiliates. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -13,6 +13,7 @@ uint32_t share_relinquish_input_checks_server(ffa_args_t args)
 {
     ffa_args_t payload;
     uint32_t status = VAL_SUCCESS;
+    uint32_t status_retrieve, status_relinquish;
     ffa_endpoint_id_t sender = args.arg1 & 0xffff;
     ffa_endpoint_id_t receiver = (args.arg1 >> 16) & 0xffff;
     uint32_t fid = (uint32_t)args.arg4;
@@ -28,11 +29,11 @@ uint32_t share_relinquish_input_checks_server(ffa_args_t args)
     uint32_t msg_size;
     memory_region_descriptor_t mem_desc;
 
-    mb.send = val_memory_alloc(size);
-    mb.recv = val_memory_alloc(size);
+    mb.send = val_aligned_alloc(PAGE_SIZE_4K, size);
+    mb.recv = val_aligned_alloc(PAGE_SIZE_4K, size);
     if (mb.send == NULL || mb.recv == NULL)
     {
-        LOG(ERROR, "Failed to allocate RxTx buffer");
+        LOG(ERROR, "Failed to allocate RxTx buffer\n");
         status = VAL_ERROR_POINT(1);
         goto free_memory;
     }
@@ -40,18 +41,40 @@ uint32_t share_relinquish_input_checks_server(ffa_args_t args)
     /* Map TX and RX buffers */
     if (val_rxtx_map_64((uint64_t)mb.send, (uint64_t)mb.recv, (uint32_t)(size/PAGE_SIZE_4K)))
     {
-        LOG(ERROR, "RxTx Map failed");
+        LOG(ERROR, "RxTx Map failed\n");
         status = VAL_ERROR_POINT(2);
         goto free_memory;
     }
     val_memset(mb.send, 0, size);
 
-    pages = (uint8_t *)val_memory_alloc(size);
+    pages = (uint8_t *)val_aligned_alloc(PAGE_SIZE_4K, size);
     if (!pages)
     {
-        LOG(ERROR, "Memory allocation failed");
+        LOG(ERROR, "Memory allocation failed\n");
         status = VAL_ERROR_POINT(3);
         goto rxtx_unmap;
+    }
+
+    if (fid == FFA_MEM_SHARE_64) {
+        status_retrieve = val_is_ffa_feature_supported(FFA_MEM_RETRIEVE_REQ_64);
+    }
+    else {
+        status_retrieve = val_is_ffa_feature_supported(FFA_MEM_RETRIEVE_REQ_32);
+    }
+
+    if (status_retrieve)
+    {
+        LOG(TEST, "FFA_MEM_RETRIEVE not supported, skipping the check\n");
+        status = VAL_SKIP_CHECK;
+        goto rxtx_unmap;
+    }
+    else {
+        status_relinquish = val_is_ffa_feature_supported(FFA_MEM_RELINQUISH_32);
+        if (status_relinquish) {
+           LOG(TEST, "FFA_MEM_RELINQUISH_32 not supported, skipping the check\n");
+           status = VAL_SKIP_CHECK;
+           goto rxtx_unmap;
+        }
     }
 
     /* Wait for the message. */
@@ -59,7 +82,7 @@ uint32_t share_relinquish_input_checks_server(ffa_args_t args)
     payload = val_resp_client_fn_direct((uint32_t)args.arg3, 0, 0, 0, 0, 0);
     if (payload.fid != FFA_MSG_SEND_DIRECT_REQ_64)
     {
-        LOG(ERROR, "Direct request failed, fid=0x%x, err 0x%x",
+        LOG(ERROR, "Direct request failed, fid=0x%x, err 0x%x\n",
                   payload.fid, payload.arg2);
         status =  VAL_ERROR_POINT(4);
         goto rxtx_unmap;
@@ -99,11 +122,11 @@ uint32_t share_relinquish_input_checks_server(ffa_args_t args)
 
     if (payload.fid != FFA_MEM_RETRIEVE_RESP_32)
     {
-        LOG(ERROR, "Mem retrieve request failed err %x", payload.arg2);
+        LOG(ERROR, "Mem retrieve request failed err %x\n", payload.arg2);
         status =  VAL_ERROR_POINT(5);
         goto rxtx_unmap;
     }
-    LOG(DBG, "Mem Retrieve Complete");
+    LOG(DBG, "Mem Retrieve Complete\n");
 
     val_memset(pages, 0xab, size);
     memory_region = (struct ffa_memory_region *)mb.recv;
@@ -121,14 +144,14 @@ uint32_t share_relinquish_input_checks_server(ffa_args_t args)
 
     if (val_mem_map_pgt(&mem_desc))
     {
-        LOG(ERROR, "Va to pa mapping failed");
+        LOG(ERROR, "Va to pa mapping failed\n");
         status =  VAL_ERROR_POINT(6);
         goto rx_release;
     }
 
     if (val_memcmp(pages, ptr, size))
     {
-        LOG(ERROR, "Data mismatch");
+        LOG(ERROR, "Data mismatch\n");
         status =  VAL_ERROR_POINT(7);
         goto rx_release;
     }
@@ -149,7 +172,7 @@ uint32_t share_relinquish_input_checks_server(ffa_args_t args)
     val_ffa_mem_relinquish(&payload);
     if ((payload.fid != FFA_ERROR_32) || (payload.arg2 != FFA_ERROR_INVALID_PARAMETERS))
     {
-        LOG(ERROR, "Mem relinquish must fail with err %x", payload.arg2);
+        LOG(ERROR, "Mem relinquish must fail with err %x\n", payload.arg2);
         status = VAL_ERROR_POINT(8);
         goto rx_release;
     }
@@ -160,7 +183,7 @@ uint32_t share_relinquish_input_checks_server(ffa_args_t args)
     val_ffa_mem_relinquish(&payload);
     if ((payload.fid != FFA_ERROR_32) || (payload.arg2 != FFA_ERROR_INVALID_PARAMETERS))
     {
-        LOG(ERROR, "Mem relinquish must fail with err %x", payload.arg2);
+        LOG(ERROR, "Mem relinquish must fail with err %x\n", payload.arg2);
         status = VAL_ERROR_POINT(9);
         goto rx_release;
     }
@@ -171,7 +194,7 @@ uint32_t share_relinquish_input_checks_server(ffa_args_t args)
     val_ffa_mem_relinquish(&payload);
     if ((payload.fid != FFA_ERROR_32) || (payload.arg2 != FFA_ERROR_INVALID_PARAMETERS))
     {
-        LOG(ERROR, "Mem relinquish must fail with err %x", payload.arg2);
+        LOG(ERROR, "Mem relinquish must fail with err %x\n", payload.arg2);
         status = VAL_ERROR_POINT(10);
         goto rx_release;
     }
@@ -182,7 +205,7 @@ uint32_t share_relinquish_input_checks_server(ffa_args_t args)
     val_ffa_mem_relinquish(&payload);
     if (payload.fid == FFA_ERROR_32)
     {
-        LOG(ERROR, "Mem relinquish failed err %x", payload.arg2);
+        LOG(ERROR, "Mem relinquish failed err %x\n", payload.arg2);
         status = VAL_ERROR_POINT(11);
         goto rx_release;
     }
@@ -190,36 +213,38 @@ uint32_t share_relinquish_input_checks_server(ffa_args_t args)
 rx_release:
     if (val_rx_release())
     {
-        LOG(ERROR, "val_rx_release failed");
+        LOG(ERROR, "val_rx_release failed\n");
         status = status ? status : VAL_ERROR_POINT(12);
     }
 
 rxtx_unmap:
     if (val_rxtx_unmap(sender))
     {
-        LOG(ERROR, "RXTX_UNMAP failed");
+        LOG(ERROR, "RXTX_UNMAP failed\n");
         status = status ? status : VAL_ERROR_POINT(13);
     }
 
 free_memory:
-    if (val_memory_free(mb.recv, size) || val_memory_free(mb.send, size))
+    if (val_free(mb.recv) || val_free(mb.send))
     {
-        LOG(ERROR, "free_rxtx_buffers failed");
+        LOG(ERROR, "free_rxtx_buffers failed\n");
         status = status ? status : VAL_ERROR_POINT(14);
     }
 
-    if (val_memory_free(pages, size))
+    if (val_free(pages))
     {
-        LOG(ERROR, "val_mem_free failed");
+        LOG(ERROR, "val_free failed\n");
         status = status ? status : VAL_ERROR_POINT(15);
     }
 
     val_memset(&payload, 0, sizeof(ffa_args_t));
     payload.arg1 =  ((uint32_t)sender << 16) | receiver;
+    if (status)
+        payload.arg3 = status;
     val_ffa_msg_send_direct_resp_64(&payload);
     if (payload.fid == FFA_ERROR_32)
     {
-        LOG(ERROR, "Direct response failed err %x", payload.arg2);
+        LOG(ERROR, "Direct response failed err %x\n", payload.arg2);
         status = status ? status : VAL_ERROR_POINT(16);
     }
 

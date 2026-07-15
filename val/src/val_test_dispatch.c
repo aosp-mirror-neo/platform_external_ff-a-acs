@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021-2024, Arm Limited or its affiliates. All rights reserved.
+ * Copyright (c) 2021-2026, Arm Limited or its affiliates. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -23,11 +23,11 @@ extern const uint32_t  total_tests;
 static uint32_t validate_test_config(uint32_t client_logical_id __UNUSED,
                                      uint32_t server_logical_id __UNUSED)
 {
-#if (PLATFORM_NS_HYPERVISOR_PRESENT == 0)
+#if (PLATFORM_NS_HYP_MULTI_VM == 0)
     if (client_logical_id == VM2 || client_logical_id == VM3
         || server_logical_id == VM2 || server_logical_id == VM3)
     {
-        LOG(TEST, "No support for ns-hyp, skipping the check for client %s server %s ",
+        LOG(INFO, "No support for multiple VM in ns-hyp, skipping check for client %s server %s\n",
             val_get_endpoint_name(client_logical_id), val_get_endpoint_name(server_logical_id));
         return VAL_SKIP_CHECK;
     }
@@ -40,7 +40,7 @@ static uint32_t validate_test_config(uint32_t client_logical_id __UNUSED,
         || client_logical_id == SP3 || server_logical_id == SP3
         || client_logical_id == SP4 || server_logical_id == SP4)
     {
-        LOG(TEST, "No support for FFA S-ENDPOINT, skipping the check for client %s server %s ",
+        LOG(INFO, "No support for FFA S-ENDPOINT, skipping the check for client %s server %s \n",
             val_get_endpoint_name(client_logical_id), val_get_endpoint_name(server_logical_id));
         return VAL_SKIP_CHECK;
     }
@@ -51,7 +51,7 @@ static uint32_t validate_test_config(uint32_t client_logical_id __UNUSED,
         || server_logical_id == SP2 || server_logical_id == SP3
         || client_logical_id == SP4 || server_logical_id == SP4)
     {
-        LOG(TEST, "Both SP & SPMC at EL1 config isn't supported, skipping the check");
+        LOG(INFO, "Both SP & SPMC at EL1 config isn't supported, skipping the check\n");
         return VAL_SKIP_CHECK;
     }
 #endif
@@ -59,7 +59,7 @@ static uint32_t validate_test_config(uint32_t client_logical_id __UNUSED,
 #if (PLATFORM_SP_SEND_DIRECT_REQ == 0)
     if (client_logical_id <= SP4 && server_logical_id != NO_SERVER_EP)
     {
-        LOG(TEST, "SP doesn't support DIRECT_REQ, skipping the check");
+        LOG(INFO, "SP doesn't support DIRECT_REQ, skipping the check\n");
         return VAL_SKIP_CHECK;
     }
 #endif
@@ -67,11 +67,12 @@ static uint32_t validate_test_config(uint32_t client_logical_id __UNUSED,
 #if (PLATFORM_VM_SEND_DIRECT_RESP == 0)
     if (server_logical_id > SP4 && server_logical_id != NO_SERVER_EP)
     {
-        LOG(TEST, "NS-ENDPOINT doesn't support DIRECT_RESP,skipping the check");
+        LOG(INFO, "NS-ENDPOINT doesn't support DIRECT_RESP,skipping the check\n");
         return VAL_SKIP_CHECK;
     }
 #endif
-    return VAL_SUCCESS;
+
+    return val_check_ep_compile_status(client_logical_id, server_logical_id);
 }
 
 /**
@@ -141,6 +142,7 @@ void val_run_test_suite(void)
      */
     if (my_logical_id == VM1)
     {
+        val_ep_info_relayer_sync();
         val_test_dispatch();
     }
     else
@@ -162,10 +164,83 @@ void val_run_test_suite(void)
 **/
 static void val_print_acs_header(void)
 {
-   LOG(ALWAYS, "===========================================================");
-   LOG(ALWAYS, "\t\t***** FF-A v%d.%d ACS EAC *****",
+   LOG(ALWAYS, "===========================================================\n");
+   LOG(ALWAYS, "\t\t***** FF-A v%d.%d ACS EAC *****\n",
             FFA_VERSION_MAJOR, FFA_VERSION_MINOR);
-   LOG(ALWAYS, "===========================================================");
+   LOG(ALWAYS, "===========================================================\n");
+}
+
+/**
+ * @brief  - Convert an FF-A function ID to its string name.
+ * @param  fid - FF-A function ID.
+ * @return - String representation of the function ID.
+ **/
+static const char *val_ffa_fid_to_string(uint64_t fid)
+{
+    switch (fid) {
+
+#define X(name, value) \
+    case (value):  {   \
+        return #name;  \
+    }
+
+    FFA_FID_LIST(X)
+
+#undef X
+
+    default :
+        return "UNKNOWN_FFA_FID";
+    }
+}
+
+/**
+ * @brief  - Check if the FF-A ABI required for a test is supported.
+ * @param  test_index - Index of the test in the test database.
+ * @return - Returns true if supported or skipped, false otherwise.
+ **/
+static bool val_check_test_abi_support(uint32_t test_index)
+{
+
+    const test_db_t *test = &test_list[test_index];
+    uint32_t fid_32, fid_64;
+    const char *name_ptr = test->test_name;
+    int check = 0;
+
+    /* Advance one character to ignore empty space from test fixture macro*/
+    name_ptr++;
+
+    if (test->test_fid == FFA_FID_SKIP_CHECK) {
+        return true;
+    }
+
+    if ((test->test_fid & FFA_FID_UPPER_MASK) != 0) {
+        /* Give FID must be present */
+        if (!(val_is_ffa_feature_supported(test->test_fid)))
+		return true;
+    }
+    else {
+        /* Dual-ABI allowed: at least one of 32 or 64 must be supported */
+        check = 1;
+	fid_32 = (test->test_fid | FFA_FID_ABI32_PREFIX);
+	fid_64 = (test->test_fid | FFA_FID_ABI64_PREFIX);
+
+        if (!val_is_ffa_feature_supported(fid_32) ||
+            !val_is_ffa_feature_supported(fid_64)) {
+            return true;
+        }
+    }
+    LOG(ALWAYS, "Suite=%s : Test=%s\n",
+                test_suite_list[test_list[test_index].suite_num].suite_desc, name_ptr);
+
+    if (check) {
+           LOG(DBG, "Required %s/64 is not supported \n", val_ffa_fid_to_string(fid_32));
+    }
+    else
+           LOG(DBG, "%s is not supported \n", val_ffa_fid_to_string(test->test_fid));
+
+
+    val_printf(ALWAYS, "***********************************\n");
+    return false;
 }
 
 /**
@@ -181,9 +256,11 @@ void val_test_dispatch(void)
     uint32_t          test_num_start = 0, test_num_end = 0;
     test_entry_fptr_t test_entry_fn_ptr;
 
+    val_send_sync_ep_info();
+
     if (val_get_last_run_test_info(&test_info))
     {
-        LOG(ERROR, "Unable to read last test_info");
+        LOG(ERROR, "Unable to read last test_info\n");
         return;
     }
 
@@ -202,7 +279,7 @@ void val_test_dispatch(void)
     if (!reboot_run)
     {
 #if defined(SUITE_TEST_RANGE)
-        uint32_t test_num, j;
+        uint32_t test_num;
         char *start_test_name = SUITE_TEST_RANGE_MIN;
         char *end_test_name = SUITE_TEST_RANGE_MAX;
         char *data_base = NULL;
@@ -229,26 +306,20 @@ void val_test_dispatch(void)
             }
         }
 
-        if (test_num_start > test_num_end)
-        {
-            j = test_num_start;
-            test_num_start = test_num_end;
-            test_num_end = j;
-        }
-
-        if ((val_nvm_write(VAL_NVM_OFFSET(NVM_END_TEST_NUM_INDEX),
+        val_sort_indices(&test_num_start, &test_num_end);
+        if ((val_nvmem_write(VAL_NVM_OFFSET(NVM_END_TEST_NUM_INDEX),
                                                   &test_num_end, sizeof(test_num_end))))
         {
-            LOG(ERROR, "Unable to write nvm");
+            LOG(ERROR, "Unable to write nvm\n");
             return;
         }
 #else
         test_num_start = test_info.test_num;
         test_num_end = total_tests;
-        if ((val_nvm_write(VAL_NVM_OFFSET(NVM_END_TEST_NUM_INDEX),
+        if ((val_nvmem_write(VAL_NVM_OFFSET(NVM_END_TEST_NUM_INDEX),
                                                   &test_num_end, sizeof(test_num_end))))
         {
-            LOG(ERROR, "Unable to write nvm");
+            LOG(ERROR, "Unable to write nvm\n");
             return;
         }
 #endif
@@ -271,16 +342,7 @@ void val_test_dispatch(void)
         if (reboot_run)
         {
             /* Reboot case, find out whether reboot expected or not? */
-            if (test_info.test_progress == TEST_REBOOTING)
-            {
-                /* Reboot expected, declare previous test as pass */
-                val_set_status(RESULT_PASS(VAL_SUCCESS));
-            }
-            else
-            {
-                /* Reboot not expected, declare previous test as error */
-                val_set_status(RESULT_ERROR(VAL_SIM_ERROR));
-            }
+            val_handle_reboot_result(test_info.test_progress);
             reboot_run = 0;
         }
         else
@@ -292,12 +354,12 @@ void val_test_dispatch(void)
                 suite_num = test_list[i].suite_num;
             }
 
-            if ((val_nvm_write(VAL_NVM_OFFSET(NVM_CUR_SUITE_NUM_INDEX),
+            if ((val_nvmem_write(VAL_NVM_OFFSET(NVM_CUR_SUITE_NUM_INDEX),
                     &suite_num, sizeof(suite_num))) ||
-                (val_nvm_write(VAL_NVM_OFFSET(NVM_CUR_TEST_NUM_INDEX),
+                (val_nvmem_write(VAL_NVM_OFFSET(NVM_CUR_TEST_NUM_INDEX),
                     &test_num, sizeof(test_num))))
             {
-                LOG(ERROR, "Unable to write nvm");
+                LOG(ERROR, "Unable to write nvm\n");
                 return;
             }
 
@@ -309,6 +371,9 @@ void val_test_dispatch(void)
            g_mp_state.g_current_test_num = i;
            val_dataCacheCleanInvalidateVA((uint64_t)&g_mp_state);
 
+	   if (!(val_check_test_abi_support(i)))
+                   continue;
+
            val_test_init(i);
 
            /* Execute test, Call <testname>testentry() function */
@@ -317,68 +382,40 @@ void val_test_dispatch(void)
            val_test_exit();
         }
 
-        test_result = val_report_status(i);
+        test_result = val_report_status();
 
-        if (val_nvm_read(VAL_NVM_OFFSET(NVM_TOTAL_PASS_INDEX),
+        if (val_nvmem_read(VAL_NVM_OFFSET(NVM_TOTAL_PASS_INDEX),
                  &regre_report.total_pass, sizeof(uint32_t)) ||
-            val_nvm_read(VAL_NVM_OFFSET(NVM_TOTAL_FAIL_INDEX),
+            val_nvmem_read(VAL_NVM_OFFSET(NVM_TOTAL_FAIL_INDEX),
                  &regre_report.total_fail, sizeof(uint32_t))  ||
-            val_nvm_read(VAL_NVM_OFFSET(NVM_TOTAL_SKIP_INDEX),
+            val_nvmem_read(VAL_NVM_OFFSET(NVM_TOTAL_SKIP_INDEX),
                  &regre_report.total_skip, sizeof(uint32_t))  ||
-            val_nvm_read(VAL_NVM_OFFSET(NVM_TOTAL_ERROR_INDEX),
+            val_nvmem_read(VAL_NVM_OFFSET(NVM_TOTAL_ERROR_INDEX),
                  &regre_report.total_error, sizeof(uint32_t)))
 
         {
-            LOG(ERROR, "Unable to read regre_report");
+            LOG(ERROR, "Unable to read regre_report\n");
             return;
         }
 
-        switch (test_result)
-        {
-            case TEST_PASS:
-                regre_report.total_pass++;
-                break;
-            case TEST_FAIL:
-                regre_report.total_fail++;
-                break;
-            case TEST_SKIP:
-                regre_report.total_skip++;
-                break;
-            case TEST_ERROR:
-                regre_report.total_error++;
-                break;
-        }
+        val_update_regression_report(test_result, &regre_report);
 
-        if (val_nvm_write(VAL_NVM_OFFSET(NVM_TOTAL_PASS_INDEX),
+        if (val_nvmem_write(VAL_NVM_OFFSET(NVM_TOTAL_PASS_INDEX),
                  &regre_report.total_pass, sizeof(uint32_t)) ||
-            val_nvm_write(VAL_NVM_OFFSET(NVM_TOTAL_FAIL_INDEX),
+            val_nvmem_write(VAL_NVM_OFFSET(NVM_TOTAL_FAIL_INDEX),
                  &regre_report.total_fail, sizeof(uint32_t))  ||
-            val_nvm_write(VAL_NVM_OFFSET(NVM_TOTAL_SKIP_INDEX),
+            val_nvmem_write(VAL_NVM_OFFSET(NVM_TOTAL_SKIP_INDEX),
                  &regre_report.total_skip, sizeof(uint32_t))  ||
-            val_nvm_write(VAL_NVM_OFFSET(NVM_TOTAL_ERROR_INDEX),
+            val_nvmem_write(VAL_NVM_OFFSET(NVM_TOTAL_ERROR_INDEX),
                  &regre_report.total_error, sizeof(uint32_t)))
         {
-            LOG(ERROR, "Unable to write regre_report");
+            LOG(ERROR, "Unable to write regre_report\n");
             return;
         }
     }
 
     /* Print Regression report */
-    LOG(ALWAYS, "");
-    LOG(ALWAYS, "REGRESSION REPORT: ");
-    LOG(ALWAYS, "==========================");
-    LOG(ALWAYS, "   TOTAL TESTS     : %d",
-        (uint64_t)(regre_report.total_pass
-        + regre_report.total_fail
-        + regre_report.total_skip
-        + regre_report.total_error),
-        0);
-    LOG(ALWAYS, "   TOTAL PASSED    : %d", regre_report.total_pass);
-    LOG(ALWAYS, "   TOTAL FAILED    : %d", regre_report.total_fail);
-    LOG(ALWAYS, "   TOTAL SKIPPED   : %d", regre_report.total_skip);
-    LOG(ALWAYS, "   TOTAL SIM ERROR : %d", regre_report.total_error);
-    LOG(ALWAYS, "==========================");
-    LOG(ALWAYS, "******* END OF ACS *******");
+    val_print_regression_report(&regre_report);
 }
 
 /**
@@ -390,7 +427,8 @@ void val_test_dispatch(void)
 void val_wait_for_test_fn_req(void)
 {
     ffa_args_t        payload;
-    uint32_t          test_run_data;
+    uint32_t          test_run_data = 0;
+    uint32_t          service_data = 0;
     uint32_t          status = VAL_ERROR;
     ffa_endpoint_id_t target_id, my_id;
     uint32_t          buffer;
@@ -406,19 +444,20 @@ void val_wait_for_test_fn_req(void)
     {
         if (payload.fid != FFA_MSG_SEND_DIRECT_REQ_32)
         {
-            LOG(ERROR, "Invalid fid received, fid=0x%x, error=0x%x", payload.fid, payload.arg2);
+            LOG(ERROR, "Invalid fid received, fid=0x%x, error=0x%x\n", payload.fid, payload.arg2);
             return;
         }
 
         target_id = SENDER_ID(payload.arg1);
         my_id = RECEIVER_ID(payload.arg1);
         test_run_data = (uint32_t)payload.arg3;
+        service_data = (uint32_t)payload.arg3 & 0xFFFF;
 
-        switch (test_run_data)
+        switch (service_data)
         {
             case NVM_WRITE_SERVICE:
             buffer = (uint32_t) payload.arg6;
-            if (val_nvm_write((uint32_t)payload.arg4, &buffer, payload.arg5))
+            if (val_nvmem_write((uint32_t)payload.arg4, &buffer, payload.arg5))
             {
                VAL_PANIC("nvm write failed");
             }
@@ -428,7 +467,7 @@ void val_wait_for_test_fn_req(void)
             break;
 
             case NVM_READ_SERVICE:
-            if (val_nvm_read((uint32_t)payload.arg4, &buffer, payload.arg5))
+            if (val_nvmem_read((uint32_t)payload.arg4, &buffer, payload.arg5))
             {
                VAL_PANIC("nvm write failed");
             }
@@ -439,7 +478,7 @@ void val_wait_for_test_fn_req(void)
             break;
 
             case WD_ENABLE_SERVICE:
-            if (val_watchdog_enable())
+            if (val_wd_enable())
             {
                VAL_PANIC("Watchdog enable failed");
             }
@@ -449,10 +488,17 @@ void val_wait_for_test_fn_req(void)
             break;
 
             case WD_DISABLE_SERVICE:
-            if (val_watchdog_disable())
+            if (val_wd_disable())
             {
                VAL_PANIC("Watchdog disable failed");
             }
+            val_memset(&payload, 0, sizeof(ffa_args_t));
+            payload.arg1 = ((uint32_t)my_id << 16) | target_id;
+            val_ffa_msg_send_direct_resp_32(&payload);
+            break;
+
+            case EP_INFO_SYNC_SERVICE:
+            val_sync_ep_info_service(&payload);
             val_memset(&payload, 0, sizeof(ffa_args_t));
             payload.arg1 = ((uint32_t)my_id << 16) | target_id;
             val_ffa_msg_send_direct_resp_32(&payload);
@@ -501,12 +547,12 @@ uint32_t val_execute_test(
 
     if (server_logical_id != NO_SERVER_EP)
     {
-        LOG(TEST, "Executing Test Setup client: %s server: %s",
+        LOG(TEST, "Executing Test Setup client: %s server: %s\n",
                 val_get_endpoint_name(client_logical_id), val_get_endpoint_name(server_logical_id));
     }
     else
     {
-        LOG(TEST, "Executing Test Setup client: %s", val_get_endpoint_name(client_logical_id));
+        LOG(TEST, "Executing Test Setup client: %s\n", val_get_endpoint_name(client_logical_id));
     }
 
     status = validate_test_config(client_logical_id, server_logical_id);
@@ -522,7 +568,7 @@ uint32_t val_execute_test(
     }
     else if (server_logical_id == VM1)
     {
-        LOG(ERROR, "Unsupported: VM1 can't be server_ep");
+        LOG(ERROR, "Unsupported: VM1 can't be server_ep\n");
         status = VAL_ERROR;
         goto exit;
     }
@@ -546,7 +592,8 @@ uint32_t val_execute_test(
         }
         else
         {
-            LOG(ERROR, "Invalid fid received, fid=0x%x", payload.fid);
+            LOG(ERROR, "Invalid fid received, fid=0x%x arg1=0x%x arg2=0x%x\n", \
+                payload.fid,  payload.arg1, payload.arg2);
             status = VAL_ERROR;
             goto exit;
         }
@@ -633,7 +680,6 @@ ffa_args_t val_resp_client_fn_direct(uint32_t test_run_data,
     payload.arg5 = arg5;
     payload.arg6 = arg6;
     payload.arg7 = arg7;
-
     val_ffa_msg_send_direct_resp_32(&payload);
     return payload;
 }
@@ -737,7 +783,7 @@ void val_sec_cpu_wait_for_test_fn_req(void)
     {
         if (payload.fid != FFA_MSG_SEND_DIRECT_REQ_32)
         {
-            LOG(ERROR, "Invalid fid received, fid=0x%x, error=0x%x", payload.fid, payload.arg2);
+            LOG(ERROR, "Invalid fid received, fid=0x%x, error=0x%x\n", payload.fid, payload.arg2);
             return;
         }
 

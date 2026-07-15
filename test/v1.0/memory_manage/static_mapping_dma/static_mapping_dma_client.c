@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024, Arm Limited or its affiliates. All rights reserved.
+ * Copyright (c) 2025-2025, Arm Limited or its affiliates. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -25,11 +25,11 @@ static uint32_t ffa_mem_share_helper(uint32_t test_run_data, uint32_t fid)
     const uint32_t constituents_count = sizeof(constituents) /
                 sizeof(struct ffa_memory_region_constituent);
 
-    mb.send = val_memory_alloc(size);
-    mb.recv = val_memory_alloc(size);
+    mb.send = val_aligned_alloc(PAGE_SIZE_4K, size);
+    mb.recv = val_aligned_alloc(PAGE_SIZE_4K, size);
     if (mb.send == NULL || mb.recv == NULL)
     {
-        LOG(ERROR, "Failed to allocate RxTx buffer");
+        LOG(ERROR, "Failed to allocate RxTx buffer\n");
         status = VAL_ERROR_POINT(1);
         goto free_memory;
     }
@@ -37,7 +37,7 @@ static uint32_t ffa_mem_share_helper(uint32_t test_run_data, uint32_t fid)
     /* Map TX and RX buffers */
     if (val_rxtx_map_64((uint64_t)mb.send, (uint64_t)mb.recv, (uint32_t)(size/PAGE_SIZE_4K)))
     {
-        LOG(ERROR, "RxTx Map failed");
+        LOG(ERROR, "RxTx Map failed\n");
         status = VAL_ERROR_POINT(2);
         goto free_memory;
     }
@@ -54,7 +54,7 @@ static uint32_t ffa_mem_share_helper(uint32_t test_run_data, uint32_t fid)
 
     if (val_mem_map_pgt(&mem_desc))
     {
-        LOG(ERROR, "Va to pa mapping failed");
+        LOG(ERROR, "Va to pa mapping failed\n");
         status =  VAL_ERROR_POINT(3);
         goto rxtx_unmap;
     }
@@ -78,11 +78,13 @@ static uint32_t ffa_mem_share_helper(uint32_t test_run_data, uint32_t fid)
     val_memset((void *)PLAT_SMMU_UPSTREAM_DEVICE_MEM_REGION, 0xab, size);
     val_memset((void *)PLAT_SMMU_UPSTREAM_DEVICE_MEM_REGION_INVALID, 0xea, size);
 
+#ifndef TARGET_LINUX
     /* Initiate the DMA transactions to
      * memory regions using device upstream of SMMU
      */
     flush_dcache_range(PLAT_SMMU_UPSTREAM_DEVICE_MEM_REGION, size*2);
     flush_dcache_range(PLAT_SMMU_UPSTREAM_DEVICE_MEM_REGION_INVALID, size*2);
+#endif
 
     if (VAL_IS_ENDPOINT_SECURE(val_get_endpoint_logical_id(sender)))
     {
@@ -113,7 +115,7 @@ static uint32_t ffa_mem_share_helper(uint32_t test_run_data, uint32_t fid)
     if (val_memcmp((void *)PLAT_SMMU_UPSTREAM_DEVICE_MEM_REGION,
                     (void *)PLAT_SMMU_UPSTREAM_DEVICE_MEM_REGION + PAGE_SIZE_4K, size))
     {
-        LOG(ERROR, "Data mismatch");
+        LOG(ERROR, "Data mismatch\n");
         status =  VAL_ERROR_POINT(4);
         goto rxtx_unmap;
     }
@@ -162,12 +164,12 @@ static uint32_t ffa_mem_share_helper(uint32_t test_run_data, uint32_t fid)
 
     if (payload.fid == FFA_ERROR_32)
     {
-        LOG(ERROR, "Mem_share request must fail for static dma mappings fid:%x err:%x",
+        LOG(ERROR, "Mem_share request must fail for static dma mappings fid:%x err:%x\n",
                                                                 payload.fid, payload.arg2);
         status = VAL_ERROR_POINT(6);
         goto reclaim;
     }
-    LOG(DBG, "Mem Share Complete");
+    LOG(DBG, "Mem Share Complete\n");
 
 reclaim:
     handle = ffa_mem_success_handle(payload);
@@ -178,22 +180,22 @@ reclaim:
     val_ffa_mem_reclaim(&payload);
     if (payload.fid == FFA_ERROR_32)
     {
-        LOG(ERROR, "Mem Reclaim failed err %x", payload.arg2);
+        LOG(ERROR, "Mem Reclaim failed err %x\n", payload.arg2);
         status = VAL_ERROR_POINT(6);
     }
-    LOG(DBG, "Mem Reclaim Complete");
+    LOG(DBG, "Mem Reclaim Complete\n");
 
 rxtx_unmap:
     if (val_rxtx_unmap(sender))
     {
-        LOG(ERROR, "RXTX_UNMAP failed");
+        LOG(ERROR, "RXTX_UNMAP failed\n");
         status = status ? status : VAL_ERROR_POINT(7);
     }
 
 free_memory:
-    if (val_memory_free(mb.recv, size) || val_memory_free(mb.send, size))
+    if (val_free(mb.recv) || val_free(mb.send))
     {
-        LOG(ERROR, "free_rxtx_buffers failed");
+        LOG(ERROR, "free_rxtx_buffers failed\n");
         status = status ? status : VAL_ERROR_POINT(8);
     }
 
@@ -208,7 +210,7 @@ uint32_t static_mapping_dma_client(uint32_t test_run_data)
     status_32 = val_is_ffa_feature_supported(FFA_MEM_SHARE_32);
     if (status_64 && status_32)
     {
-        LOG(TEST, "FFA_MEM_SHARE not supported, skipping the check");
+        LOG(TEST, "FFA_MEM_SHARE not supported, skipping the check\n");
         return VAL_SKIP_CHECK;
     }
     else if (status_64 && !status_32)

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021-2024, Arm Limited or its affiliates. All rights reserved.
+ * Copyright (c) 2021-2026, Arm Limited or its affiliates. All rights reserved.
  *
  * SPDX-License-Identifier: BSD-3-Clause
  *
@@ -10,6 +10,7 @@
 
 #include "val_misc.h"
 #include "val_framework.h"
+#include "val_malloc.h"
 #include "val_test_dispatch.h"
 #include "val_ffa.h"
 #include "val_memory.h"
@@ -22,6 +23,7 @@
 #include "val_irq.h"
 #include "val_wd.h"
 #include "val_timer.h"
+#include "val_log.h"
 
 /* Test entry prototype */
 typedef void (*test_entry_fptr_t)(uint32_t test_num);
@@ -59,6 +61,7 @@ typedef struct {
     server_test_t       server_fn;
     sec_cpu_client_test_t      sec_cpu_client_fn;
     sec_cpu_server_test_t      sec_cpu_server_fn;
+    uint32_t            test_fid;
 } test_db_t;
 
 /* Test fn types */
